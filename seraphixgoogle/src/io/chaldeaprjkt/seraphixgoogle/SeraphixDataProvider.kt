@@ -86,10 +86,15 @@ class SeraphixDataProvider(
         return true
     }
 
-    fun unbind() {
+    /** Launches the weather action of the hosted widget. Returns false if unavailable. */
+    fun launchWeather(): Boolean =
+        isWidgetBound && ::widgetHostView.isInitialized && widgetHostView.performWeatherClick()
+
+    @JvmOverloads
+    fun unbind(deleteHost: Boolean = true) {
         if (!isWidgetBound) return
         pauseListening()
-        widgetHost.deleteHost()
+        if (deleteHost) widgetHost.deleteHost()
         if (::widgetHostView.isInitialized) {
             widgetHostView.setOnUpdateAppWidget(null)
         }

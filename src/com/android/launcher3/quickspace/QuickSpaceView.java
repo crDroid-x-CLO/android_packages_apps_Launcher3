@@ -22,6 +22,7 @@ import android.text.Layout;
 import android.text.TextUtils;
 import android.text.TextUtils.TruncateAt;
 import android.util.AttributeSet;
+import android.util.Log;
 import android.util.SparseArray;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -77,10 +78,19 @@ public class QuickSpaceView extends FrameLayout implements OnDataListener {
 
     public QuickspaceController mController;
 
+    private final View.OnClickListener mWeatherClick =
+            v -> QuickSpaceActionReceiver.openWeather(v, mController);
+
     public QuickSpaceView(Context context, AttributeSet set) {
         super(context, set);
         if (!LauncherPrefs.SHOW_QUICKSPACE.get(context)) return;
-        mController = new QuickspaceController(context);
+        try {
+            mController = new QuickspaceController(context);
+        } catch (LinkageError e) {
+            // Keep the workspace usable if the controller fails to load.
+            Log.e(TAG, "Failed to create quickspace controller", e);
+            return;
+        }
         mColorStateList = ColorStateList.valueOf(Themes.getAttrColor(getContext(), R.attr.workspaceTextColor));
         mQuickspaceBackgroundRes = R.drawable.bg_quickspace;
         setClipChildren(false);
@@ -226,12 +236,12 @@ public class QuickSpaceView extends FrameLayout implements OnDataListener {
             animateOut(container);
             return;
         }
-        container.setOnClickListener(QuickSpaceActionReceiver.getWeatherAction());
+        container.setOnClickListener(mWeatherClick);
         title.setText(weatherTemp);
-        title.setOnClickListener(QuickSpaceActionReceiver.getWeatherAction());
+        title.setOnClickListener(mWeatherClick);
         Drawable d = mController.getWeatherIcon();
         icon.setImageDrawable(d);
-        icon.setOnClickListener(QuickSpaceActionReceiver.getWeatherAction());
+        icon.setOnClickListener(mWeatherClick);
         icon.setVisibility(d != null ? View.VISIBLE : View.GONE);
         animateIn(container);
     }

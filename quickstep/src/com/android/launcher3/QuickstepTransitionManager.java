@@ -19,6 +19,7 @@ package com.android.launcher3;
 import static android.app.ActivityTaskManager.INVALID_TASK_ID;
 import static android.app.WindowConfiguration.ACTIVITY_TYPE_HOME;
 import static android.app.WindowConfiguration.ACTIVITY_TYPE_STANDARD;
+import static android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
 import static android.app.WindowConfiguration.WINDOWING_MODE_MULTI_WINDOW;
 import static android.app.role.RoleManager.ROLE_HOME;
 import static android.provider.Settings.Secure.LAUNCHER_TASKBAR_EDUCATION_SHOWING;
@@ -135,6 +136,7 @@ import com.android.launcher3.dragndrop.DragLayer;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.remoteanimations.AnimOpenProperties;
 import com.android.launcher3.remoteanimations.ContainerAnimationRunner;
+import com.android.launcher3.remoteanimations.FreeformWindowSpringRunner;
 import com.android.launcher3.remoteanimations.RemoteAnimationCoordinateTransfer;
 import com.android.launcher3.remoteanimations.SpringAnimRunner;
 import com.android.launcher3.remoteanimations.StartingWindowListener;
@@ -158,6 +160,7 @@ import com.android.quickstep.util.AlreadyStartedBackAnimState;
 import com.android.quickstep.util.AnimatorBackState;
 import com.android.quickstep.util.BackAnimState;
 import com.android.quickstep.util.CrossDisplayMoveTransition;
+import com.android.quickstep.util.IslandCloseTarget;
 import com.android.quickstep.util.MultiValueUpdateListener;
 import com.android.quickstep.util.RectFSpringAnim;
 import com.android.quickstep.util.RectFSpringAnim.DefaultSpringConfig;
@@ -253,6 +256,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
     private final float mClosingFreeformWindowTransY;
     private final float mMaxShadowRadius;
     private final int mMaxBlurRadius;
+    private final boolean mIsTransitionBlurEnabled;
     private final boolean mIsAppLaunchBlurEnabled;
 
     private final StartingWindowListener mStartingWindowListener = new StartingWindowListener();
@@ -318,6 +322,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         mClosingFreeformWindowTransY =
                 res.getDimensionPixelSize(R.dimen.closing_freeform_window_trans_y);
         mMaxShadowRadius = res.getDimensionPixelSize(R.dimen.max_shadow_radius);
+        mIsTransitionBlurEnabled = res.getBoolean(R.bool.config_enableLauncherBlur);
 
         mLauncher.addOnDeviceProfileChangeListener(this);
         mSystemUiProxy = SystemUiProxy.INSTANCE.get(mLauncher);
@@ -368,7 +373,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         mLatencyTracker = LatencyTracker.getInstance(launcher);
 
         mMaxBlurRadius = LauncherPrefs.BLUR_DEPTH.get(launcher);
-        mIsAppLaunchBlurEnabled = appLaunchBlur() && res.getBoolean(
+        mIsAppLaunchBlurEnabled = mIsTransitionBlurEnabled && appLaunchBlur() && res.getBoolean(
                 com.android.internal.R.bool.config_enableAppLaunchBlur);
     }
 
@@ -1382,7 +1387,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
 
     /** Returns animator that controls depth/blur of the background during app/widget opening. */
     private Animator getBackgroundAnimator() {
-        if (!Flags.allAppsSurface()) {
+        if (!mIsTransitionBlurEnabled || !Flags.allAppsSurface()) {
             // Don't animate/blur the background for this launch, regardless of the launcher state.
             // We have too many performance issues with the blur.
             return new AnimatorSet();
@@ -1855,6 +1860,132 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         return anim;
     }
 
+    /** The Dynamic Bar island to close into when the app has events waiting there. */
+    @Nullable
+    private RectF findIslandTarget(RemoteAnimationTarget[] appTargets) {
+        RemoteAnimationTarget closing = null;
+        for (RemoteAnimationTarget target : appTargets) {
+            if (target.mode == MODE_CLOSING) {
+                if (closing != null) return null;
+                closing = target;
+            }
+        }
+        if (closing == null || closing.taskInfo == null || closing.isTranslucent
+                || closing.windowConfiguration.getWindowingMode() != WINDOWING_MODE_FULLSCREEN
+                || mLauncher.getDisplay() == null) {
+            return null;
+        }
+        int rotation = mLauncher.getDisplay().getRotation();
+        for (ComponentName component : new ComponentName[] {
+                closing.taskInfo.baseActivity, closing.taskInfo.topActivity}) {
+            if (component == null) continue;
+            RectF bounds = IslandCloseTarget.boundsFor(component.getPackageName(), rotation);
+            if (bounds != null) return bounds;
+        }
+        return null;
+    }
+
+    // Shrinks the window into the island pill, cropped to its shape, fading out as it lands.
+    private RectFSpringAnim getIslandClosingWindowAnimator(AnimatorSet animation,
+            RemoteAnimationTarget[] targets, RectF startRect, float startRadius,
+            RectF islandBounds) {
+        RectFSpringAnim anim = new RectFSpringAnim(
+                new WidgetSpringConfig(mLauncher, mDeviceProfile, startRect, islandBounds));
+        final float endRadius = islandBounds.height() / 2f;
+        final boolean portrait = startRect.height() > startRect.width();
+        final float screenWidth = mDeviceProfile.getDeviceProperties().getWidthPx();
+        final float screenHeight = mDeviceProfile.getDeviceProperties().getHeightPx();
+        anim.addOnUpdateListener(new SpringAnimRunner(
+                targets, islandBounds, startRect, mLauncher, startRadius, 1f) {
+            @Override
+            public void onUpdate(RectF currentRectF, float progress) {
+                float scale = Math.min(1f, portrait
+                        ? currentRectF.width() / screenWidth
+                        : currentRectF.height() / screenHeight);
+                float radius = startRadius + (endRadius - startRadius) * progress;
+                setWindowCornerRadius(radius / Math.max(scale, 0.01f));
+                super.onUpdate(currentRectF, progress);
+            }
+        });
+        animation.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationStart(Animator animation) {
+                anim.start(mLauncher, mDeviceProfile, new PointF());
+            }
+        });
+        return anim;
+    }
+
+    /**
+     * Closes a floating LMOFreeform window like an app going home: into the Dynamic Bar island
+     * when the app has events waiting there, otherwise into its icon on the home screen.
+     *
+     * @param leash the window in screen coordinates
+     * @param windowBounds where the window content is on screen
+     * @param onEnd called once the animation ended
+     * @return false if there is nothing to close the window into, then nothing is animated
+     */
+    public boolean animateFreeformWindowClose(String packageName, UserHandle user,
+            SurfaceControl leash, RectF windowBounds, float startRadius, Runnable onEnd) {
+        if (mLauncher.getDisplay() == null || windowBounds.isEmpty()) return false;
+        final boolean homeVisible = mLauncher.isStarted() && !mLauncher.isForceInvisible()
+                && !mLauncher.isInState(OVERVIEW)
+                && !mLauncher.getWorkspace().isOverlayShown();
+        final RectF islandBounds = IslandCloseTarget.boundsFor(packageName,
+                mLauncher.getDisplay().getRotation());
+        final RectFSpringAnim anim;
+        if (islandBounds != null) {
+            // The island is shown over anything, so this does not need the home screen.
+            anim = new RectFSpringAnim(new WidgetSpringConfig(
+                    mLauncher, mDeviceProfile, windowBounds, islandBounds));
+            anim.addOnUpdateListener(new FreeformWindowSpringRunner(leash, windowBounds,
+                    startRadius, islandBounds.height() / 2f, 1f,
+                    homeVisible ? mDragLayer : null));
+        } else {
+            if (!homeVisible || RemoveAnimationSettingsTracker.INSTANCE.get(mLauncher)
+                    .isRemoveAnimationEnabled()) {
+                return false;
+            }
+            final View launcherView = mLauncher.getFirstVisibleElementForAppClose(
+                    null /* svi */, packageName, user);
+            if (launcherView == null || launcherView instanceof LauncherAppWidgetHostView) {
+                return false;
+            }
+            final RectF targetRect = new RectF();
+            final FloatingIconView floatingIconView = getFloatingIconView(mLauncher,
+                    launcherView, null,
+                    mLauncher.getTaskbarInteractor() == null
+                            ? null
+                            : mLauncher.getTaskbarInteractor().findMatchingAsyncView(launcherView),
+                    true /* hideOriginal */, targetRect, false /* isOpening */);
+            anim = new RectFSpringAnim(new DefaultSpringConfig(
+                    mLauncher, mDeviceProfile, windowBounds, targetRect));
+            anim.addAnimatorListener(floatingIconView);
+            floatingIconView.setOnTargetChangeListener(anim::onTargetPositionChanged);
+            floatingIconView.setFastFinishRunnable(anim::end);
+
+            // Same as getClosingWindowAnimators(): fade the window out before the icon morphs.
+            final float windowAlphaThreshold = 1f - SHAPE_PROGRESS_DURATION;
+            final FreeformWindowSpringRunner runner = new FreeformWindowSpringRunner(leash,
+                    windowBounds, startRadius, targetRect.width() / 2f, 0.85f, mDragLayer);
+            anim.addOnUpdateListener((currentRectF, progress) -> {
+                float iconAlpha =
+                        Interpolators.clampToProgress(progress, 0f, windowAlphaThreshold);
+                floatingIconView.update(iconAlpha, currentRectF, progress,
+                        windowAlphaThreshold, runner.getCornerRadius(progress), false);
+                runner.onUpdate(currentRectF, progress);
+            });
+        }
+        anim.addAnimatorListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                onEnd.run();
+            }
+        });
+        anim.start(mLauncher, mDeviceProfile, new PointF());
+        return true;
+    }
+
     /**
      * Closing window animator that moves the window down and offscreen.
      */
@@ -2012,7 +2143,8 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             RectF startRect,
             float startWindowCornerRadius,
             boolean fromPredictiveBack) {
-        View launcherView = findLauncherView(appTargets);
+        RectF islandBounds = findIslandTarget(appTargets);
+        View launcherView = islandBounds != null ? null : findLauncherView(appTargets);
         if (launcherView != null
                 && launcherView.getTag() instanceof ItemInfo info
                 && info.shouldUseBackgroundAnimation()) {
@@ -2046,7 +2178,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                 || launcherIsASurfaceWithMode(AnimatedSurfaceUtils.mapFromTargets(appTargets),
                 AnimatedSurface.Mode.OPENING);
 
-        boolean playFallBackAnimation = (launcherView == null
+        boolean playFallBackAnimation = (launcherView == null && islandBounds == null
                 && launcherIsForceInvisibleOrOpening)
                 || mLauncher.getWorkspace().isOverlayShown()
                 || shouldPlayFallbackClosingAnimation(appTargets);
@@ -2065,9 +2197,11 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         if (mLauncher.isInState(OVERVIEW)) {
             playWorkspaceReveal = false;
         } else if (!playFallBackAnimation) {
-            rectFSpringAnim = getClosingWindowAnimators(
-                    anim, appTargets, launcherView, new PointF(), startRect,
-                    startWindowCornerRadius);
+            rectFSpringAnim = islandBounds != null
+                    ? getIslandClosingWindowAnimator(anim, appTargets, startRect,
+                            startWindowCornerRadius, islandBounds)
+                    : getClosingWindowAnimators(anim, appTargets, launcherView, new PointF(),
+                            startRect, startWindowCornerRadius);
             if (mLauncher.isInState(LauncherState.ALL_APPS)) {
                 // Skip scaling all apps, otherwise FloatingIconView will get wrong
                 // layout bounds.

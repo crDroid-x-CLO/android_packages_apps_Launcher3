@@ -35,6 +35,7 @@
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <uses-permission android:name="android.permission.SET_WALLPAPER_HINTS" />
     <uses-permission android:name="android.permission.BIND_APPWIDGET" />
+    <uses-permission android:name="android.permission.ACCESS_SMARTSPACE" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
@@ -214,6 +215,30 @@
             android:theme="@style/HomeSettings.Theme"
             android:exported="true"
             android:autoRemoveFromRecents="true"  />
+
+        <!-- Icon Shape -->
+        <activity
+            android:name="com.android.launcher3.shapes.IconShapeSettingsActivity"
+            android:label="@string/icon_shape_title"
+            android:theme="@style/HomeSettings.Theme"
+            android:exported="false"
+            android:autoRemoveFromRecents="true" />
+
+        <!-- Icon and Font Size -->
+        <activity
+            android:name="com.android.launcher3.settings.iconsize.IconSizeSettingsActivity"
+            android:label="@string/icon_font_size_title"
+            android:theme="@style/HomeSettings.Theme"
+            android:exported="false"
+            android:autoRemoveFromRecents="true" />
+
+        <!-- Page Transition -->
+        <activity
+            android:name="com.android.launcher3.pagetransition.PageTransitionSettingsActivity"
+            android:label="@string/page_transition_title"
+            android:theme="@style/HomeSettings.Theme"
+            android:exported="false"
+            android:autoRemoveFromRecents="true" />
 
         <provider
             android:name="com.android.launcher3.testing.TestInformationProvider"

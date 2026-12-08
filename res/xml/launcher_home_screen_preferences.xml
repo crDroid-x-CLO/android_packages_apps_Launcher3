@@ -64,6 +64,12 @@
     <PreferenceCategory
         android:title="@string/interface_category_title">
 
+        <Preference
+            android:key="pref_page_transition"
+            android:title="@string/page_transition_title"
+            android:persistent="false"
+            launcher:iconSpaceReserved="false" />
+
         <SwitchPreferenceCompat
             android:key="pref_enable_minus_one"
             android:title="@string/title_show_google_app"

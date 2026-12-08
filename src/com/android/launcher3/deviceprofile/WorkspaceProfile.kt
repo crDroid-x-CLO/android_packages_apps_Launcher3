@@ -157,6 +157,7 @@ data class WorkspaceProfile(
                 isScalableGrid = isScalableGrid,
                 hotseatProfile = hotseatProfile,
                 insets = deviceProperties.insets,
+                cutout = deviceProperties.cutout,
                 desiredWorkspaceHorizontalMarginPx = desiredWorkspaceHorizontalMarginPx,
                 edgeMarginPx = edgeMarginPx,
                 workspacePageIndicatorHeight = workspacePageIndicatorHeight,
@@ -210,6 +211,19 @@ data class WorkspaceProfile(
     companion object Factory {
 
         const val MIN_WIDGET_PADDING_DP: Float = 6f
+
+        /** Calculate minimum padding between widgets */
+        fun calculateWidgetPadding(cellLayoutBorderSpacePx: Point, metrics: DisplayMetrics): Rect {
+            val minSpacing: Float = ResourceUtils.pxFromDp(MIN_WIDGET_PADDING_DP, metrics).toFloat()
+            val widgetPadding = Rect()
+            if (cellLayoutBorderSpacePx.x < minSpacing || cellLayoutBorderSpacePx.y < minSpacing) {
+                widgetPadding.right = max(0f, minSpacing - cellLayoutBorderSpacePx.x).roundToInt()
+                widgetPadding.left = widgetPadding.right
+                widgetPadding.bottom = max(0f, minSpacing - cellLayoutBorderSpacePx.y).roundToInt()
+                widgetPadding.top = widgetPadding.bottom
+            }
+            return widgetPadding
+        }
 
         // TODO: the first time we use this, cellLayoutPadding and totalWorkspacePadding are zero
         // but it doesn't make sense to do that, and other variables depend on those values, we need
@@ -301,6 +315,7 @@ data class WorkspaceProfile(
             workspaceTopPadding: Int,
             workspaceBottomPadding: Int,
             insets: Rect,
+            cutout: Rect,
             edgeMarginPx: Int,
             hotseatProfile: HotseatProfileInitialValues,
             hotseatBarBottomSpacePx: Int,
@@ -347,16 +362,22 @@ data class WorkspaceProfile(
                             /* bottom */ (hotseatBarSizePx + workspaceBottomPadding - insets.bottom),
                         )
 
-                    // In fixed Landscape we don't need padding on the side next to the cutout
-                    // because
-                    // the cutout is already adding padding to all of Launcher, we only need on the
-                    // other
-                    // side
+                    // In fixed landscape the side next to the display cutout already has padding
+                    // from the cutout inset, so only add the margin on the other side. Devices
+                    // without a cutout have no such inset, so share a single margin between both
+                    // sides instead of applying the full margin twice, which would make the
+                    // workspace too narrow. This also keeps the margin on the nav bar side, so
+                    // the layout follows the nav bar position setting.
                     if (isFixedLandscape) {
+                        val hasCutout = cutout.left > 0 || cutout.right > 0
                         return Rect(
-                            if (isSeascape) padding.left else 0,
+                            if (cutout.left > 0) 0
+                            else if (hasCutout) padding.left
+                            else padding.left / 2,
                             padding.top,
-                            if (isSeascape) 0 else padding.right,
+                            if (cutout.right > 0) 0
+                            else if (hasCutout) padding.right
+                            else padding.right / 2,
                             padding.bottom,
                         )
                     }
@@ -465,6 +486,7 @@ data class WorkspaceProfile(
                     workspaceTopPadding = workspaceTopPadding,
                     workspaceBottomPadding = workspaceBottomPadding,
                     insets = deviceProperties.insets,
+                    cutout = deviceProperties.cutout,
                     edgeMarginPx = edgeMarginPx,
                     hotseatProfile = hotseatProfile,
                     iconSize = iconSizePx,
@@ -497,18 +519,7 @@ data class WorkspaceProfile(
                         ),
                 )
 
-            // Update widget padding:
-            val minSpacing: Float = ResourceUtils.pxFromDp(MIN_WIDGET_PADDING_DP, metrics).toFloat()
-            val widgetPadding = Rect()
-            if (cellLayoutBorderSpacePx.x < minSpacing || cellLayoutBorderSpacePx.y < minSpacing) {
-                widgetPadding.right = max(0f, minSpacing - cellLayoutBorderSpacePx.x).roundToInt()
-
-                widgetPadding.left = widgetPadding.right
-                widgetPadding.bottom = max(0f, minSpacing - cellLayoutBorderSpacePx.y).roundToInt()
-                widgetPadding.top = widgetPadding.bottom
-            } else {
-                widgetPadding.setEmpty()
-            }
+            val widgetPadding = calculateWidgetPadding(cellLayoutBorderSpacePx, metrics)
 
             return WorkspaceProfile(
                 // Workspace icons

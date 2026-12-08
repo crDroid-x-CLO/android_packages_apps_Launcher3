@@ -26,16 +26,22 @@ import android.app.WallpaperColors;
 import android.app.WallpaperManager;
 import android.app.WallpaperManager.OnColorsChangedListener;
 import android.content.Intent;
+import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
+import android.util.SparseArray;
 import android.view.Display;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.View.OnClickListener;
 import android.view.ViewAnimationUtils;
 import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.UiThread;
@@ -67,11 +73,13 @@ import com.android.launcher3.model.data.PredictedContainerInfo;
 import com.android.launcher3.model.data.WorkspaceData;
 import com.android.launcher3.popup.PopupContainerWithArrow;
 import com.android.launcher3.touch.ItemClickHandler.ItemClickProxy;
+import com.android.launcher3.util.ApiWrapper;
 import com.android.launcher3.util.PackageUserKey;
 import com.android.launcher3.util.Preconditions;
 import com.android.launcher3.util.Themes;
 import com.android.launcher3.views.BaseDragLayer;
 
+import java.lang.ref.WeakReference;
 import java.util.Map;
 import java.util.Set;
 
@@ -80,13 +88,20 @@ import java.util.Set;
  */
 public class SecondaryDisplayLauncher extends BaseActivity implements BgDataModel.Callbacks {
 
+    private static final SparseArray<WeakReference<SecondaryDisplayLauncher>> sInstances =
+            new SparseArray<>();
+
     private LauncherModel mModel;
     private SecondaryDragLayer mDragLayer;
     private SecondaryDragController mDragController;
     private ActivityAllAppsContainerView<SecondaryDisplayLauncher> mAppsView;
     private View mAppsButton;
+    private View mWorkspaceGrid;
+    private View mBottomSheetHandle;
+    private View mBottomSheetHandleArea;
 
     private boolean mAppDrawerShown = false;
+    private boolean mOnlyAppDrawer = false;
 
     private StringCache mStringCache;
     private SecondaryDisplayDelegate mSecondaryDisplayDelegate;
@@ -109,6 +124,8 @@ public class SecondaryDisplayLauncher extends BaseActivity implements BgDataMode
         mModel = LauncherAppState.getInstance(this).getModel();
         mDragController = new SecondaryDragController(this);
         mSecondaryDisplayDelegate = getActivityComponent().getSecondaryDisplayDelegate();
+        mOnlyAppDrawer = getResources().getBoolean(R.bool.config_secondaryLauncherOnlyAppDrawer)
+                && ApiWrapper.INSTANCE.get(this).isInternalDisplay(getDisplay());
 
         mDeviceProfile = InvariantDeviceProfile.INSTANCE.get(this)
                 .createDeviceProfileForSecondaryDisplay(this);
@@ -121,6 +138,22 @@ public class SecondaryDisplayLauncher extends BaseActivity implements BgDataMode
         mDragLayer = findViewById(R.id.drag_layer);
         mAppsView = findViewById(R.id.apps_view);
         mAppsButton = findViewById(R.id.all_apps_button);
+        mWorkspaceGrid = findViewById(R.id.workspace_grid);
+        mBottomSheetHandle = mAppsView.findViewById(R.id.bottom_sheet_handle);
+        mBottomSheetHandleArea = mAppsView.findViewById(R.id.bottom_sheet_handle_area);
+        sInstances.put(mDisplayId, new WeakReference<>(this));
+
+        if (mOnlyAppDrawer) {
+            hideSystemBars();
+            mWorkspaceGrid.setVisibility(View.GONE);
+            mAppsButton.setVisibility(View.GONE);
+            ((FrameLayout.LayoutParams) mAppsView.getLayoutParams()).gravity = Gravity.CENTER;
+            mAppsView.setBackgroundColor(Color.TRANSPARENT);
+            mAppsView.setVisibility(View.VISIBLE);
+            mBottomSheetHandle.setVisibility(View.GONE);
+            mBottomSheetHandleArea.setVisibility(View.GONE);
+        }
+
         if (mSecondaryDisplayDelegate.enableTaskbarConnectedDisplays()) {
             mAppsButton.setVisibility(View.INVISIBLE);
         }
@@ -161,6 +194,23 @@ public class SecondaryDisplayLauncher extends BaseActivity implements BgDataMode
             Boolean setLightBars = (colorHints & WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0;
             WindowCompat.getInsetsController(window, window.getDecorView())
                     .setAppearanceLightStatusBars(setLightBars);
+        }
+    }
+
+    private void hideSystemBars() {
+        WindowInsetsController controller = getWindow().getInsetsController();
+        if (controller == null) {
+            return;
+        }
+        controller.setSystemBarsBehavior(
+                WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        controller.hide(WindowInsets.Type.systemBars());
+    }
+
+    private void showSystemBars() {
+        WindowInsetsController controller = getWindow().getInsetsController();
+        if (controller != null) {
+            controller.show(WindowInsets.Type.systemBars());
         }
     }
 
@@ -219,9 +269,31 @@ public class SecondaryDisplayLauncher extends BaseActivity implements BgDataMode
         }
     }
 
+    /** Hides the launcher on the given display while recents is shown on top of it. */
+    @UiThread
+    public static void setHiddenByRecents(int displayId, boolean hidden) {
+        WeakReference<SecondaryDisplayLauncher> ref = sInstances.get(displayId);
+        SecondaryDisplayLauncher launcher = ref != null ? ref.get() : null;
+        if (launcher != null) {
+            launcher.mDragLayer.setAlpha(hidden ? 0f : 1f);
+            if (launcher.mOnlyAppDrawer) {
+                // Bars had to be revealed to get to recents, keep them visible there
+                if (hidden) {
+                    launcher.showSystemBars();
+                } else {
+                    launcher.hideSystemBars();
+                }
+            }
+        }
+    }
+
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        WeakReference<SecondaryDisplayLauncher> ref = sInstances.get(mDisplayId);
+        if (ref != null && ref.get() == this) {
+            sInstances.remove(mDisplayId);
+        }
         mSecondaryDisplayDelegate.onDestroy();
         mModel.removeCallbacks(this);
         mWallpaperManager.removeOnColorsChangedListener(mWallpaperColorsListener);
@@ -229,6 +301,10 @@ public class SecondaryDisplayLauncher extends BaseActivity implements BgDataMode
 
     public boolean isAppDrawerShown() {
         return mAppDrawerShown;
+    }
+
+    public boolean isOnlyAppDrawer() {
+        return mOnlyAppDrawer;
     }
 
     @Override

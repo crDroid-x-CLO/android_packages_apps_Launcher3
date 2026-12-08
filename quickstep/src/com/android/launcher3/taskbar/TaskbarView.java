@@ -118,11 +118,15 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
     // divider.
     private static final int NUM_ALWAYS_VISIBLE_TASKBAR_ICONS = 2;
     private static final Rect sTmpRect = new Rect();
+    private static final int MAX_PHONE_HOTSEAT_ICONS = 4;
     private final int mUnpinnedHitRectBuffer;
     private final int mPinnedHitRectBuffer;
     private final Rect mIconLayoutBounds;
     private final int mIconTouchSize;
     private final int mItemMarginLeftRight;
+    private final int mMinItemMarginLeftRight;
+    private final int mPhoneEdgeMargin;
+    private int mLayoutItemMarginLeftRight;
     private final int mItemPadding;
     private final int mFolderLeaveBehindColor;
     private final int[] mFirstIconViewLocation = new int[2];
@@ -254,6 +258,9 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
 
         // We layout the icons to be of mIconTouchSize in width and height
         mItemMarginLeftRight = actualMargin - (mIconTouchSize - visualIconSize) / 2;
+        mMinItemMarginLeftRight = -(mIconTouchSize - visualIconSize) / 2;
+        mPhoneEdgeMargin = actualMargin;
+        mLayoutItemMarginLeftRight = mItemMarginLeftRight;
 
         if (Flags.enableTaskbarIconContainer()) {
             mHotseatIconsContainer =
@@ -278,6 +285,8 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
 
         mTaskbarDividerContainer = (TaskbarDividerContainer) inflate(
                 R.layout.taskbar_divider_button_container);
+        mTaskbarDividerContainer.setLayoutParams(
+                new TaskbarLayoutParams(mIconTouchSize, mIconTouchSize));
 
         if (ENABLE_TASKBAR_OVERFLOW.isTrue()) {
             mTaskbarRecentsOverflowView = TaskbarOverflowView.inflateIcon(OverflowType.RECENTS,
@@ -366,7 +375,8 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
      */
     private int addStaticViews() {
         int numStaticViews = 1;
-        addView(mAllAppsButtonContainer);
+        addView(mAllAppsButtonContainer,
+                new TaskbarLayoutParams(mIconTouchSize, mIconTouchSize));
 
         if (mHotseatIconsContainer != null) {
             addView(mHotseatIconsContainer, mIsRtl ? 0 : numStaticViews);
@@ -472,7 +482,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
                 }
                 int clampedX = Math.max(sTmpRect.left, Math.min(sTmpRect.right, onScreenLocationX));
                 int relativeX = (clampedX - iconAreaStartX) * direction;
-                int slotWidth = mIconTouchSize + (2 * mItemMarginLeftRight);
+                int slotWidth = mIconTouchSize + (2 * mLayoutItemMarginLeftRight);
 
                 return Math.max(0, relativeX / slotWidth);
             }
@@ -481,7 +491,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
             @Override
             public ViewGroup.LayoutParams createGhostViewLayoutParams(int iconSize) {
                 TaskbarLayoutParams lp = new TaskbarLayoutParams(iconSize, iconSize);
-                lp.setMargins(mItemMarginLeftRight, 0, mItemMarginLeftRight, 0);
+                lp.setMargins(mLayoutItemMarginLeftRight, 0, mLayoutItemMarginLeftRight, 0);
                 return lp;
             }
 
@@ -813,6 +823,10 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
      * Calculate how many icon we need to not show in Taskbar that are present in hotseat.
      */
     private int getIgnoreCountForTaskbarIcons(int recentsIcons, int hotseatIcons) {
+        if (mActivityContext.getDeviceProfile().getDeviceProperties().isPhone()) {
+            return Math.max(0, hotseatIcons - MAX_PHONE_HOTSEAT_ICONS);
+        }
+
         if (TaskbarPopupController.canPinAppsOverflow()) {
             return 0;
         }
@@ -1447,6 +1461,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
 
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        mLayoutItemMarginLeftRight = calculateLayoutItemMargin(right - left);
         int spaceNeeded = getIconLayoutWidth();
         boolean layoutRtl = isLayoutRtl();
         DeviceProfile deviceProfile = mActivityContext.getDeviceProfile();
@@ -1529,35 +1544,36 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
                 int qsbStart;
                 int qsbEnd;
                 if (layoutRtl) {
-                    qsbStart = iconEnd + mItemMarginLeftRight;
+                    qsbStart = iconEnd + mLayoutItemMarginLeftRight;
                     qsbEnd = qsbStart + deviceProfile.getHotseatProfile().getQsbWidth();
                 } else {
-                    qsbEnd = iconEnd - mItemMarginLeftRight;
+                    qsbEnd = iconEnd - mLayoutItemMarginLeftRight;
                     qsbStart = qsbEnd - deviceProfile.getHotseatProfile().getQsbWidth();
                 }
                 int qsbTop = (bottom - top - deviceProfile.getHotseatProfile().getQsbHeight()) / 2;
                 int qsbBottom = qsbTop + deviceProfile.getHotseatProfile().getQsbHeight();
                 child.layout(qsbStart, qsbTop, qsbEnd, qsbBottom);
             } else if (child == mAllAppsButtonContainer) {
-                iconEnd -= mItemMarginLeftRight;
+                iconEnd -= mLayoutItemMarginLeftRight;
                 int iconStart = iconEnd - mAllAppsButtonContainer.getSpaceNeeded();
                 child.layout(iconStart, mIconLayoutBounds.top, iconEnd, mIconLayoutBounds.bottom);
-                iconEnd = iconStart - mItemMarginLeftRight;
+                iconEnd = iconStart - mLayoutItemMarginLeftRight;
             } else if (child == mTaskbarDividerContainer) {
-                iconEnd += mItemMarginLeftRight;
+                int dividerOverlap = getDividerOverlap();
+                iconEnd += mLayoutItemMarginLeftRight + dividerOverlap;
                 int iconStart = iconEnd - mTaskbarDividerContainer.getSpaceNeeded();
                 child.layout(iconStart, mIconLayoutBounds.top, iconEnd, mIconLayoutBounds.bottom);
-                iconEnd = iconStart + mItemMarginLeftRight;
+                iconEnd = iconStart + mLayoutItemMarginLeftRight + dividerOverlap;
             } else if (child instanceof TaskbarPinnedAppIconContainer tic) {
-                iconEnd -= mItemMarginLeftRight;
+                iconEnd -= mLayoutItemMarginLeftRight;
                 int iconStart = iconEnd - tic.getSpaceNeeded();
                 child.layout(iconStart, mIconLayoutBounds.top, iconEnd, mIconLayoutBounds.bottom);
-                iconEnd = iconStart - mItemMarginLeftRight;
+                iconEnd = iconStart - mLayoutItemMarginLeftRight;
             } else {
-                iconEnd -= mItemMarginLeftRight;
+                iconEnd -= mLayoutItemMarginLeftRight;
                 int iconStart = iconEnd - mIconTouchSize;
                 child.layout(iconStart, mIconLayoutBounds.top, iconEnd, mIconLayoutBounds.bottom);
-                iconEnd = iconStart - mItemMarginLeftRight;
+                iconEnd = iconStart - mLayoutItemMarginLeftRight;
             }
         }
 
@@ -1570,6 +1586,16 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         // `mIconLayoutBounds.right`.
         if (!layoutRtl) {
             mIconLayoutBounds.left += mAllAppsButtonTranslationOffset;
+        }
+
+        if (mActivityContext.getDeviceProfile().getDeviceProperties().isPhone()) {
+            int offset = (right - left) / 2 - mIconLayoutBounds.centerX();
+            if (offset != 0) {
+                for (int i = 0; i < count; i++) {
+                    getChildAt(i).offsetLeftAndRight(offset);
+                }
+                mIconLayoutBounds.offset(offset, 0);
+            }
         }
 
         if (mIconLayoutBounds.right - mIconLayoutBounds.left < mTransientTaskbarMinWidth) {
@@ -1656,6 +1682,32 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
         // count can be negative if views aren't added
         return Math.max(0, count);
     }
+    /** Shrinks the item margin on phones so all icons fit. */
+    private int calculateLayoutItemMargin(int width) {
+        if (!mActivityContext.getDeviceProfile().getDeviceProperties().isPhone()) {
+            return mItemMarginLeftRight;
+        }
+        int numIcons = getNumberOfVisibleIcons();
+        int availableWidth = width - 2 * mPhoneEdgeMargin;
+        if (numIcons <= 2
+                || getIconLayoutWidth(numIcons, mItemMarginLeftRight) <= availableWidth) {
+            return mItemMarginLeftRight;
+        }
+        int widthWithoutMargin = getIconLayoutWidth(numIcons, 0);
+        int margin = Math.floorDiv(availableWidth - widthWithoutMargin, 2 * numIcons - 4);
+        return Math.max(mMinItemMarginLeftRight, Math.min(margin, mItemMarginLeftRight));
+    }
+
+    /** Halves the space around the divider on phones. */
+    private int getDividerOverlap() {
+        if (!mActivityContext.getDeviceProfile().getDeviceProperties().isPhone()
+                || mTaskbarDividerContainer.getParent() != this
+                || mTaskbarDividerContainer.getVisibility() == View.GONE) {
+            return 0;
+        }
+        return mTaskbarDividerContainer.getSpaceNeeded() / 4;
+    }
+
     /**
      * Returns the space used by the icons.
      */
@@ -1667,14 +1719,20 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
      * Return the space needed based on the number of taskbar icons supplied vs existing children.
      */
     private int getIconLayoutWidth(int expectedNumberOfTaskbarIcons) {
+        return getIconLayoutWidth(expectedNumberOfTaskbarIcons, mLayoutItemMarginLeftRight);
+    }
+
+    private int getIconLayoutWidth(int expectedNumberOfTaskbarIcons, int itemMarginLeftRight) {
         int iconLayoutBoundsWidth =
-                expectedNumberOfTaskbarIcons * (mItemMarginLeftRight * 2 + mIconTouchSize);
+                expectedNumberOfTaskbarIcons * (itemMarginLeftRight * 2 + mIconTouchSize);
 
         if (expectedNumberOfTaskbarIcons > 1) {
             // We are removing 4 * mItemMarginLeftRight as there should be no space between
             // All Apps icon, divider icon, and first app icon in taskbar
-            iconLayoutBoundsWidth -= mItemMarginLeftRight * 4;
+            iconLayoutBoundsWidth -= itemMarginLeftRight * 4;
         }
+
+        iconLayoutBoundsWidth -= getDividerOverlap() * 2;
 
         // The all apps button container gets offset horizontally, reducing the overall taskbar
         // view size.

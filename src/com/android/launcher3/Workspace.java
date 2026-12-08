@@ -65,6 +65,9 @@ import android.content.ClipDescription;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Resources;
+import android.graphics.Camera;
+import android.graphics.Canvas;
+import android.graphics.Matrix;
 import android.graphics.Point;
 import android.graphics.PointF;
 import android.graphics.Rect;
@@ -94,6 +97,7 @@ import androidx.core.view.ViewCompat;
 import com.android.app.animation.Interpolators;
 import com.android.launcher3.accessibility.AccessibleDragListenerAdapter;
 import com.android.launcher3.accessibility.WorkspaceAccessibilityHelper;
+import com.android.launcher3.allapps.ActivityAllAppsContainerView;
 import com.android.launcher3.anim.PendingAnimation;
 import com.android.launcher3.apppairs.AppPairIcon;
 import com.android.launcher3.automation.AutomationRepository;
@@ -328,6 +332,18 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     private final List<LauncherOverlayCallbacks> mOverlayCallbacks = new ArrayList<>();
 
     private boolean mForceDrawAdjacentPages = false;
+
+    private PageTransitionEffect mPageTransitionEffect = PageTransitionEffect.NONE;
+    private final PageTransitionEffect.PageTransform mPageTransform =
+            new PageTransitionEffect.PageTransform();
+    private final Matrix mPageTransformMatrix = new Matrix();
+    private final Matrix mPageTransformTmpMatrix = new Matrix();
+    private final Camera mPageTransformCamera = new Camera();
+    private final LauncherPrefChangeListener mPageTransitionListener = key -> {
+        if (LauncherPrefs.PAGE_TRANSITION.getSharedPrefKey().equals(key)) {
+            updatePageTransitionEffect();
+        }
+    };
 
     // Handles workspace state transitions
     private final WorkspaceStateTransitionAnimation mStateTransitionAnimation;
@@ -566,6 +582,24 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             enforceDragParity("onDragStart", 0, 0);
         }
 
+        if (mLauncher.getDrawerFolderController().isDragInDrawer()) {
+            // Stays in the app drawer until onDrawerDragHandedOver().
+            mDrawerDragPending = true;
+            return;
+        }
+        mDrawerDragPending = false;
+        startWorkspaceDrag(dragObject, options);
+    }
+
+    public void onDrawerDragHandedOver(DragObject dragObject, DragOptions options) {
+        if (!mDrawerDragPending) {
+            return;
+        }
+        mDrawerDragPending = false;
+        startWorkspaceDrag(dragObject, options);
+    }
+
+    private void startWorkspaceDrag(DragObject dragObject, DragOptions options) {
         if (mDragInfo != null && mDragInfo.cell != null) {
             CellLayout layout = (CellLayout) (mDragInfo.cell instanceof LauncherAppWidgetHostView
                     ? dragObject.dragView.getContentViewParent().getParent()
@@ -624,6 +658,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         mDeferRemoveExtraEmptyScreen = true;
     }
 
+    private boolean mDrawerDragPending = false;
+
     @Override
     public void onDragEnd() {
         if (ENFORCE_DRAG_EVENT_ORDER) {
@@ -631,6 +667,12 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
 
         updateChildrenLayersEnabled();
+        if (mDrawerDragPending) {
+            mDrawerDragPending = false;
+            mDragInfo = null;
+            mDragSourceInternal = null;
+            return;
+        }
         StateManager<LauncherState, Launcher> stateManager = mLauncher.getStateManager();
         stateManager.addStateListener(new StateManager.StateListener<LauncherState>() {
             @Override
@@ -1603,6 +1645,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         computeScroll();
         mLauncher.getStateManager().addStateListener(mAccessibilityDropListener);
         mLayoutTransition.addTransitionListener(mTransitionListener);
+        LauncherPrefs.get(getContext()).addListener(mPageTransitionListener,
+                LauncherPrefs.PAGE_TRANSITION);
+        updatePageTransitionEffect();
     }
 
     protected void onDetachedFromWindow() {
@@ -1610,10 +1655,83 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         mWallpaperOffset.setWindowToken(null);
         mWallpaperOffset.destroy();
         mLauncher.getStateManager().removeStateListener(mAccessibilityDropListener);
+        LauncherPrefs.get(getContext()).removeListener(mPageTransitionListener,
+                LauncherPrefs.PAGE_TRANSITION);
         if (mLayoutTransition != null) {
             mLayoutTransition.removeTransitionListener(mTransitionListener);
         }
         mOverlayCallbacks.clear();
+    }
+
+    private void updatePageTransitionEffect() {
+        PageTransitionEffect effect = PageTransitionEffect.fromValue(
+                LauncherPrefs.PAGE_TRANSITION.get(getContext()));
+        if (effect != mPageTransitionEffect) {
+            mPageTransitionEffect = effect;
+            invalidate();
+        }
+    }
+
+    private boolean canApplyPageTransition() {
+        return mPageTransitionEffect != PageTransitionEffect.NONE
+                && !workspaceInModalState()
+                && !mIsSwitchingState
+                && (mDragController == null || !mDragController.isDragging())
+                && (getLayoutTransition() == null || !getLayoutTransition().isRunning())
+                && isPageScrollsInitialized();
+    }
+
+    @Override
+    protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+        if (!canApplyPageTransition()) {
+            return super.drawChild(canvas, child, drawingTime);
+        }
+        int index = indexOfChild(child);
+        if (index < 0) {
+            return super.drawChild(canvas, child, drawingTime);
+        }
+
+        int panelCount = getPanelCount();
+        int firstPanel = index - index % panelCount;
+        int lastPanel = Math.min(firstPanel + panelCount, getChildCount()) - 1;
+        int groupLeft = Integer.MAX_VALUE;
+        int groupRight = Integer.MIN_VALUE;
+        for (int i = firstPanel; i <= lastPanel; i++) {
+            View panel = getChildAt(i);
+            groupLeft = Math.min(groupLeft, panel.getLeft());
+            groupRight = Math.max(groupRight, panel.getRight());
+        }
+        float groupWidth = groupRight - groupLeft;
+        float height = child.getHeight();
+        int screenCenter = getScrollX() + getMeasuredWidth() / 2;
+        float progress = getScrollProgress(screenCenter, getChildAt(firstPanel), firstPanel);
+
+        PageTransitionEffect.PageTransform transform = mPageTransform;
+        if (!mPageTransitionEffect.getTransform(transform, progress, groupWidth, height,
+                groupWidth + mPageSpacing, mIsRtl)) {
+            return super.drawChild(canvas, child, drawingTime);
+        }
+        if (transform.alpha <= 0f) {
+            return false;
+        }
+        transform.offsetX(child.getLeft() - groupLeft);
+        transform.getMatrix(mPageTransformMatrix, mPageTransformTmpMatrix,
+                mPageTransformCamera, Math.max(groupWidth, height));
+
+        int saveCount = canvas.save();
+        canvas.translate(child.getLeft(), child.getTop());
+        canvas.concat(mPageTransformMatrix);
+        if (transform.hasClip) {
+            canvas.clipRect(transform.clipLeft, 0f, transform.clipRight, height);
+        }
+        if (transform.alpha < 1f) {
+            canvas.saveLayerAlpha(0f, 0f, child.getWidth(), height,
+                    Math.round(transform.alpha * 255));
+        }
+        canvas.translate(-child.getLeft(), -child.getTop());
+        boolean result = super.drawChild(canvas, child, drawingTime);
+        canvas.restoreToCount(saveCount);
+        return result;
     }
 
     @Override
@@ -1927,6 +2045,13 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (draggableView != null) {
             draggableView.getSourceVisualDragBounds(dragRect);
             dragLayerY += dragRect.top;
+            if (contentView == null && source instanceof ActivityAllAppsContainerView
+                    && !(child instanceof BubbleTextView drawerIcon
+                            && drawerIcon.isDisplaySearchResult())) {
+                // App drawer list rows keep the icon at the start, not centered.
+                dragLayerX += Math.round(
+                        (dragRect.left - (child.getWidth() - dragRect.width()) / 2) * scale);
+            }
         }
 
 
@@ -1946,7 +2071,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 }
             } else if (((Flags.homeScreenEditImprovements() && child instanceof Poppable)
                     || HomeScreenFilesUtilsKt.isFileSystemItem(item))
-                    && !dragOptions.isAccessibleDrag && !dragOptions.isMouseDrag) {
+                    && !dragOptions.isAccessibleDrag && !dragOptions.isMouseDrag
+                    && dragOptions.preDragCondition == null) {
                 Popup popup = mLauncher.getPopupControllerForHomeScreenItems()
                         .show(child);
                 if (popup != null) {
@@ -3296,6 +3422,15 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             // values of the info is properly updated.
             mLauncher.getModelWriter().addOrMoveItemInDatabase(info, container, screenId,
                     mTargetCell[0], mTargetCell[1]);
+            if (info instanceof FolderInfo folderInfo) {
+                // A folder copied from the app drawer brings unsaved apps.
+                for (ItemInfo item : folderInfo.getContents()) {
+                    if (item.id == ItemInfo.NO_ID) {
+                        mLauncher.getModelWriter().addItemToDatabase(item, folderInfo.id, 0,
+                                item.cellX, item.cellY);
+                    }
+                }
+            }
 
             addInScreen(view, container, screenId, mTargetCell[0], mTargetCell[1],
                     info.spanX, info.spanY);

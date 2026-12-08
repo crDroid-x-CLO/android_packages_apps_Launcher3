@@ -19,6 +19,7 @@ package com.android.launcher3.settings;
 import static androidx.preference.PreferenceFragmentCompat.ARG_PREFERENCE_ROOT;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -51,7 +52,13 @@ import com.android.launcher3.R;
 import com.android.launcher3.customization.IconDatabase;
 import com.android.launcher3.display.DisplayController;
 import com.android.launcher3.display.LauncherDisplayInfo;
+import com.android.launcher3.graphics.ThemeManager;
 import com.android.launcher3.icons.pack.IconPackSettingsActivity;
+import com.android.launcher3.settings.iconsize.IconSizeSettingsActivity;
+import com.android.launcher3.settings.iconsize.IconSizeSettingsFragment;
+import com.android.launcher3.shapes.IconShapeSettingsActivity;
+import com.android.launcher3.shapes.IconShapeSettingsFragment;
+import com.android.launcher3.shapes.ShapeTarget;
 import com.android.launcher3.util.AppReloader;
 
 import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity;
@@ -64,6 +71,9 @@ public class SettingsIcons extends CollapsingToolbarBaseActivity
         implements OnPreferenceStartFragmentCallback, OnPreferenceStartScreenCallback {
 
     private static final String NOTIFICATION_DOTS_PREFERENCE_KEY = "pref_icon_badging";
+    private static final String ICON_SHAPE_PREFERENCE_KEY = "pref_icon_shape";
+    private static final String FOLDER_SHAPE_PREFERENCE_KEY = "pref_folder_shape";
+    private static final String ICON_SIZE_PREFERENCE_KEY = "pref_icon_and_font_size";
 
     public static final String EXTRA_FRAGMENT_ARGS = ":settings:fragment_args";
 
@@ -296,6 +306,19 @@ public class SettingsIcons extends CollapsingToolbarBaseActivity
                 case IconDatabase.KEY_ICON_PACK:
                     setupIconPackPreference(preference);
                     return true;
+                case ICON_SHAPE_PREFERENCE_KEY:
+                    setupShapePreference(preference, ShapeTarget.ICON);
+                    return true;
+                case FOLDER_SHAPE_PREFERENCE_KEY:
+                    setupShapePreference(preference, ShapeTarget.FOLDER);
+                    return true;
+                case ICON_SIZE_PREFERENCE_KEY:
+                    preference.setOnPreferenceClickListener(p -> {
+                        startActivity(IconSizeSettingsActivity.createIntent(getContext()));
+                        return true;
+                    });
+                    preference.setSummary(IconSizeSettingsFragment.getSummary(getContext()));
+                    return true;
             }
             return true;
         }
@@ -310,6 +333,13 @@ public class SettingsIcons extends CollapsingToolbarBaseActivity
                     getView().postDelayed(highlighter, DELAY_HIGHLIGHT_DURATION_MILLIS);
                     mPreferenceHighlighted = true;
                 }
+            }
+
+            updateShapeSummary(ICON_SHAPE_PREFERENCE_KEY, ShapeTarget.ICON);
+            updateShapeSummary(FOLDER_SHAPE_PREFERENCE_KEY, ShapeTarget.FOLDER);
+            Preference sizePreference = findPreference(ICON_SIZE_PREFERENCE_KEY);
+            if (sizePreference != null) {
+                sizePreference.setSummary(IconSizeSettingsFragment.getSummary(getContext()));
             }
 
             if (mRestartOnResume) {
@@ -360,6 +390,32 @@ public class SettingsIcons extends CollapsingToolbarBaseActivity
                 startActivity(new Intent(getContext(), IconPackSettingsActivity.class));
                 return true;
             });
+        }
+
+        private void setupShapePreference(Preference preference, ShapeTarget target) {
+            preference.setOnPreferenceClickListener(p -> {
+                startActivity(IconShapeSettingsActivity.createIntent(getContext(), target));
+                return true;
+            });
+            updateShapePreference(preference, target);
+        }
+
+        private void updateShapeSummary(String key, ShapeTarget target) {
+            Preference preference = findPreference(key);
+            if (preference != null) {
+                updateShapePreference(preference, target);
+            }
+        }
+
+        private void updateShapePreference(Preference preference, ShapeTarget target) {
+            Context context = getContext();
+            boolean blockedByIconPack = target == ShapeTarget.ICON
+                    && !IconDatabase.VALUE_DEFAULT.equals(IconDatabase.getGlobal(context))
+                    && !LauncherPrefs.get(context).get(ThemeManager.PREF_RESHAPE_PACK_ICONS);
+            preference.setEnabled(!blockedByIconPack);
+            preference.setSummary(blockedByIconPack
+                    ? context.getString(R.string.icon_shape_unavailable_pack_summary)
+                    : IconShapeSettingsFragment.getCurrentShapeLabel(context, target));
         }
     }
 

@@ -100,6 +100,10 @@
     <string name="meow_shape_title">Mèo</string>
     <string name="samsung_style_shape_title">Kiểu đơn giản</string>
     <string name="stretched_shape_title">Kéo giãn</string>
+    <string name="diamond_shape_title">Diamond</string>
+    <string name="egg_shape_title">Egg</string>
+    <string name="very_sunny_shape_title">Very sunny</string>
+    <string name="complex_clover_shape_title">Complex clover</string>
     <!-- Open keyboard -->
     <string name="drawer_open_keyboard_title">Vuốt để bắt đầu tìm kiếm</string>
     <string name="drawer_open_keyboard_summary">Hiện bàn phím khi màn hình ứng dụng mở ra</string>
@@ -107,6 +111,9 @@
     <string name="icon_size_title">Kích thước biểu tượng</string>
     <!-- Font size -->
     <string name="font_size_title">Kích thước phông chữ</string>
+    <!-- Icon and font size -->
+    <string name="icon_font_size_title">Icon and font size</string>
+    <string name="icon_font_size_summary">Icons %1$s, text %2$s</string>
     <!-- App label -->
     <string name="icon_two_lines_title">Dùng hai dòng cho tên ứng dụng</string>
     <!-- Row Height -->
@@ -362,6 +369,7 @@ Gửi cho chúng tôi một cốc bia</item>
     <string name="quick_event_weather_mist">Sương mù</string>
     <string name="quick_event_weather_city_title">Vị trí hiện tại</string>
     <string name="quick_event_weather_city_summary">Hiển thị vị trí thời tiết hiện tại</string>
+    <string name="quick_event_weather_city_summary_unavailable">Không khả dụng với Google Thời tiết</string>
     <string name="quick_event_weather_text_title">Tình trạng hiện tại</string>
     <string name="quick_event_weather_text_summary">Hiển thị tóm tắt tình trạng thời tiết hiện tại</string>
     <!-- Auto-hide page indicator dots -->
@@ -375,6 +383,30 @@ Gửi cho chúng tôi một cốc bia</item>
     <string name="icon_pack_default_label">Mặc định</string>
     <string name="icon_pack_add">Cài đặt thêm</string>
     <string name="icon_pack_no_market">Không có ứng dụng nào khả dụng trong cửa hàng</string>
+    <!-- Icon shape -->
+    <string name="icon_shape_title">Icon shape</string>
+    <string name="icon_shape_default_label">System default</string>
+    <string name="icon_shape_custom">Custom</string>
+    <string name="icon_shape_presets">Có sẵn</string>
+    <string name="icon_shape_custom_create">Create custom shape</string>
+    <string name="icon_shape_custom_edit">Edit custom shape</string>
+    <string name="icon_shape_custom_title">Custom shape</string>
+    <string name="icon_shape_corner_top_left">Top left</string>
+    <string name="icon_shape_corner_top_right">Top right</string>
+    <string name="icon_shape_corner_bottom_left">Bottom left</string>
+    <string name="icon_shape_corner_bottom_right">Bottom right</string>
+    <string name="icon_shape_corner_round">Round</string>
+    <string name="icon_shape_corner_smooth">Smooth</string>
+    <string name="icon_shape_corner_cut">Cut</string>
+    <string name="icon_shape_apply">Apply</string>
+    <string name="icon_shape_reshape_pack_title">Fit icon pack icons to shape</string>
+    <string name="icon_shape_reshape_pack_summary">Place icon pack icons on a matching background in the selected icon shape</string>
+    <string name="icon_shape_unavailable_pack_summary">Turn on \u201cFit icon pack icons to shape\u201d in Icon pack to use with this icon pack</string>
+    <string name="folder_shape_title">Folder shape</string>
+    <string name="folder_shape_match_icon">Match icon shape</string>
+    <string name="folder_shape_custom_title">Custom folder shape</string>
+    <string name="folder_shape_custom_create">Create custom folder shape</string>
+    <string name="folder_shape_custom_edit">Edit custom folder shape</string>
     <!-- Wallpaper carousel -->
     <string name="wallpaper_carousel_title">Băng chuyền hình nền</string>
     <string name="wallpaper_carousel_summary">Nhanh chóng chuyển đổi hình nền từ menu nhấn giữ lâu</string>
@@ -402,15 +434,15 @@ Gửi cho chúng tôi một cốc bia</item>
     <string name="app_drawer_sort_install_date">Sắp xếp theo ngày cài đặt</string>
     <string name="app_drawer_sort_usage">Sắp xếp theo mức sử dụng</string>
     <!-- Color Picker -->
-    <string name="color_picker_title">Select color</string>
-    <string name="color_picker_select">Select</string>
-    <string name="color_picker_reset">Reset to default</string>
-    <string name="color_picker_presets">Presets</string>
+    <string name="color_picker_title">Chọn màu</string>
+    <string name="color_picker_select">Chọn</string>
+    <string name="color_picker_reset">Khôi phục về mặc định</string>
+    <string name="color_picker_presets">Có sẵn</string>
     <string name="color_picker_hex_rgb">Hex (#RRGGBB)</string>
     <string name="color_picker_hex_argb">Hex (#AARRGGBB)</string>
-    <string name="color_picker_hex_invalid">Enter a valid hex color</string>
-    <string name="color_picker_current_color">Current color</string>
-    <string name="color_picker_new_color">New color</string>
+    <string name="color_picker_hex_invalid">Nhập mã màu hex hợp lệ</string>
+    <string name="color_picker_current_color">Màu hiện tại</string>
+    <string name="color_picker_new_color">Màu mới</string>
     <!-- App drawer background color -->
     <string name="pref_app_drawer_custom_color_title">Màu nền tùy chỉnh</string>
     <string name="pref_app_drawer_custom_color_summary">Sử dụng màu tùy chỉnh cho nền ngăn kéo ứng dụng</string>
@@ -418,8 +450,32 @@ Gửi cho chúng tôi một cốc bia</item>
     <string name="pref_app_drawer_custom_color_dark_title">Chế độ màu tối</string>
     <!-- Recents style -->
     <string name="recents_scroll_vibrate_title">Rung khi cuộn</string>
+    <string name="recents_style_title">Kiểu bố cục ứng dụng gần đây</string>
+    <string name="recents_style_default">Mặc định</string>
+    <string name="recents_style_stock">Hiệu ứng thu phóng</string>
+    <string name="recents_style_staple">Kiểu mới</string>
+    <string name="recents_style_ios">iOS</string>
+    <string name="recents_style_oxygen">Kiểu OxygenOS</string>
     <!-- Lock -->
     <string name="action_lock">Khóa/Mở khóa ứng dụng</string>
     <string name="unlock_app">Ứng dụng đã mở khóa trong gần đây</string>
     <string name="lock_app">Ứng dụng đã khóa trong gần đây</string>
+    <!-- Page transition -->
+    <string name="page_transition_title">Transition effect</string>
+    <string name="page_transition_none">None</string>
+    <string name="page_transition_simple">Simple</string>
+    <string name="page_transition_cube">Cube</string>
+    <string name="page_transition_card_stack">Card stack</string>
+    <string name="page_transition_tablet">Tablet</string>
+    <string name="page_transition_revolving_door">Revolving door</string>
+    <string name="page_transition_flip">Flip</string>
+    <string name="page_transition_flip_vertical">Flip vertical</string>
+    <string name="page_transition_in_and_out">In and out</string>
+    <string name="page_transition_accordion">Accordion</string>
+    <string name="page_transition_glass">Glass</string>
+    <string name="page_transition_wipe">Wipe</string>
+    <string name="page_transition_zoom_fade">Zoom fade</string>
+    <string name="page_transition_throw">Throw</string>
+    <!-- Long press option of an app drawer folder -->
+    <string name="all_apps_remove_folder">Remove folder</string>
 </resources>

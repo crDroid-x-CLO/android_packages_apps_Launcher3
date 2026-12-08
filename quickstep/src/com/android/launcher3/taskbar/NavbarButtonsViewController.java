@@ -80,6 +80,7 @@ import android.os.Handler;
 import android.os.SystemProperties;
 import android.provider.Settings;
 import android.util.Property;
+import android.view.Display;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
@@ -279,6 +280,8 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
 
     private final boolean mIsUserUnlocked;
 
+    private @Nullable NavbarPulseController mNavbarPulseController;
+
     public NavbarButtonsViewController(TaskbarActivityContext context,
             @Nullable Context navigationBarPanelContext, NearestTouchFrame navButtonsView,
             Handler handler, TaskbarUiState taskbarUiState) {
@@ -457,6 +460,13 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
                     (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
                             onLayoutsUpdated()
             );
+        }
+
+        if ((isPhoneMode || mContext.isGestureNav())
+                && mContext.getDisplayId() == Display.DEFAULT_DISPLAY) {
+            mNavbarPulseController = new NavbarPulseController(mContext, mNavButtonsView,
+                    isPhoneMode, mControllers.stashedHandleViewController::setPulseRunning);
+            mNavbarPulseController.init();
         }
     }
 
@@ -642,6 +652,9 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
         boolean isSysuiDialogShowing = (sysUiStateFlags & SYSUI_STATE_DIALOG_SHOWING) != 0;
         updateStateForFlag(FLAG_IME_SWITCHER_BUTTON_VISIBLE, isImeSwitcherButtonVisible);
         updateStateForFlag(FLAG_IME_VISIBLE, isImeVisible);
+        if (mNavbarPulseController != null) {
+            mNavbarPulseController.setImeVisible(isImeVisible);
+        }
         updateStateForFlag(FLAG_BACK_DISMISS_IME, isBackDismissIme);
         updateStateForFlag(FLAG_A11Y_VISIBLE, a11yVisible);
         updateStateForFlag(FLAG_DISABLE_HOME, isHomeDisabled);
@@ -931,6 +944,9 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
         mLastSetNavButtonTranslationY = normalTranslationY
                 + inAppDisplayAdjustmentTranslationY;
         mNavButtonsView.setTranslationY(mLastSetNavButtonTranslationY);
+        if (mNavbarPulseController != null) {
+            mNavbarPulseController.setNavButtonsTranslationY(mLastSetNavButtonTranslationY);
+        }
         notifyRecentsButtonPosition();
     }
 
@@ -1210,6 +1226,10 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
 
     public void onDestroy() {
         mPropertyHolders.clear();
+        if (mNavbarPulseController != null) {
+            mNavbarPulseController.onDestroy();
+            mNavbarPulseController = null;
+        }
         if (mFloatingRotationButton != null) {
             mFloatingRotationButton.hide();
             mFloatingRotationButton = null;
@@ -1410,8 +1430,8 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
         boolean isNavbarOnRight = location.isOnLeft(mNavButtonsView.isLayoutRtl());
         DeviceProfile dp = mContext.getDeviceProfile();
         float navBarTargetStartX;
-        if (!mContext.isUserSetupComplete()) {
-            // Skip additional translations on the nav bar container while in SUW layout
+        if (!mContext.isUserSetupComplete() || mContext.isPhoneMode()) {
+            // Skip additional translations on the nav bar container while in SUW or phone layout
             return 0;
         } else if (mContext.shouldStartAlignTaskbar()) {
             int navBarSpacing = dp.getHotseatProfile().getInlineNavButtonsEndSpacingPx();
@@ -1444,8 +1464,8 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
     }
 
     private float getImeSwitcherTranslationX(BubbleBarLocation location) {
-        if (!mContext.isUserSetupComplete()) {
-            // Skip additional translations on the nav bar container while in SUW layout
+        if (!mContext.isUserSetupComplete() || mContext.isPhoneMode()) {
+            // Skip additional translations on the nav bar container while in SUW or phone layout
             return 0;
         }
 
@@ -1463,7 +1483,7 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
         // screen.
         Rect transientTaskbarIconLayoutBoundsInParent = mControllers.taskbarViewController
                 .getTransientTaskbarIconLayoutBoundsInParent();
-        if (mContext.getDeviceProfile().getDeviceProperties().isPhone()
+        if (mContext.isPhoneMode()
                 || transientTaskbarIconLayoutBoundsInParent.isEmpty()
                 || mNavButtonsView.getWidth() == 0) {
             return;

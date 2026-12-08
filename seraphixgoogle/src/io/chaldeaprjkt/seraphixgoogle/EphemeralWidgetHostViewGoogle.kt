@@ -25,9 +25,11 @@ import android.widget.ImageView
 import android.widget.RemoteViews
 import android.widget.TextView
 import io.chaldeaprjkt.seraphixgoogle.SeraphixCompanion.visibleLeaves
+import java.lang.ref.WeakReference
 
 class EphemeralWidgetHostViewGoogle(context: Context?) : AppWidgetHostView(context) {
     private var listener: DataProviderListener? = null
+    private var weatherClickTarget: WeakReference<View>? = null
 
     override fun updateAppWidget(remoteViews: RemoteViews?) {
         super.updateAppWidget(remoteViews)
@@ -41,6 +43,7 @@ class EphemeralWidgetHostViewGoogle(context: Context?) : AppWidgetHostView(conte
     }
 
     private fun parseWeather(): Card {
+        weatherClickTarget = null
         val leaves = visibleLeaves()
 
         var tempView: TextView? = null
@@ -60,7 +63,48 @@ class EphemeralWidgetHostViewGoogle(context: Context?) : AppWidgetHostView(conte
         val iconView = images.firstOrNull { it.idName().contains("weather", true) }
             ?: nearestImage(tempView, images)
 
-        return Card(temp, (iconView?.drawable as? BitmapDrawable)?.bitmap)
+        val clickTarget = clickableAncestor(tempView) ?: iconView?.let { clickableAncestor(it) }
+        weatherClickTarget = clickTarget?.let { WeakReference(it) }
+
+        val chipImages = (clickTarget as? ViewGroup)?.let { chip ->
+            leaves.filterIsInstance<ImageView>()
+                .filter { it.isDescendantOf(chip) }
+                .map { it.contentDescription }
+        } ?: emptyList()
+        val condition = (sequenceOf(iconView?.contentDescription) + chipImages.asSequence() +
+                sequenceOf(
+                    TEMP_REGEX.replace(tempView.text ?: "", ""),
+                    tempView.contentDescription,
+                    clickTarget?.contentDescription
+                )).firstNotNullOfOrNull { extractCondition(it) }
+
+        return Card(temp, (iconView?.drawable as? BitmapDrawable)?.bitmap, condition)
+    }
+
+    private fun extractCondition(source: CharSequence?): String? {
+        if (source.isNullOrBlank()) return null
+        return TEMP_REGEX.replace(source, "")
+            .split(SEPARATOR_REGEX)
+            .map { it.trim() }
+            .firstOrNull { part ->
+                part.isNotEmpty() && part.none { it.isDigit() } &&
+                        GENERIC_WORDS.none { part.equals(it, ignoreCase = true) }
+            }
+    }
+
+    fun performWeatherClick(): Boolean {
+        val target = weatherClickTarget?.get() ?: return false
+        return target.hasOnClickListeners() && target.performClick()
+    }
+
+    private fun clickableAncestor(view: View): View? {
+        var v: View? = view
+        while (v != null) {
+            if (v.hasOnClickListeners()) return v
+            if (v === this) break
+            v = v.parent as? View
+        }
+        return null
     }
 
     private fun nearestImage(anchor: View, images: List<ImageView>): ImageView? {
@@ -105,5 +149,7 @@ class EphemeralWidgetHostViewGoogle(context: Context?) : AppWidgetHostView(conte
         // then a degree sign (optionally followed by C/F) or ℃ / ℉.
         private val TEMP_REGEX = Regex("""[-−]?\p{Nd}{1,3}\s*(?:°\s*[CFcf]?|℃|℉)""")
         private val WHITESPACE_REGEX = Regex("""\s+""")
+        private val SEPARATOR_REGEX = Regex("""[,،、;|•·\n]""")
+        private val GENERIC_WORDS = listOf("weather", "weather icon", "icon")
     }
 }

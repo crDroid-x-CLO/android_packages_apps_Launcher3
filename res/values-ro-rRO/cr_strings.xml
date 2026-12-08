@@ -100,6 +100,10 @@
     <string name="meow_shape_title">Miau</string>
     <string name="samsung_style_shape_title">Stil Samsung</string>
     <string name="stretched_shape_title">Întins</string>
+    <string name="diamond_shape_title">Diamant</string>
+    <string name="egg_shape_title">Ou</string>
+    <string name="very_sunny_shape_title">Foarte însorit</string>
+    <string name="complex_clover_shape_title">Colector complex</string>
     <!-- Open keyboard -->
     <string name="drawer_open_keyboard_title">Glisați pentru a începe căutarea</string>
     <string name="drawer_open_keyboard_summary">Deschide tastatura ori de câte ori sertarul de aplicații devine vizibil</string>
@@ -107,6 +111,9 @@
     <string name="icon_size_title">Dimensiune pictogramă</string>
     <!-- Font size -->
     <string name="font_size_title">Dimensiune font</string>
+    <!-- Icon and font size -->
+    <string name="icon_font_size_title">Dimensiune pictogramă și font</string>
+    <string name="icon_font_size_summary">Iconițe %1$s, text %2$s</string>
     <!-- App label -->
     <string name="icon_two_lines_title">Utilizați două linii pentru eticheta aplicației</string>
     <!-- Row Height -->
@@ -361,6 +368,7 @@
     <string name="quick_event_weather_mist">Cețos</string>
     <string name="quick_event_weather_city_title">Locația curentă</string>
     <string name="quick_event_weather_city_summary">Afişare locaţie meteo curentă</string>
+    <string name="quick_event_weather_city_summary_unavailable">Nu este disponibil cu Google meteo</string>
     <string name="quick_event_weather_text_title">Starea curentă</string>
     <string name="quick_event_weather_text_summary">Afişează rezumatul stării meteo curente</string>
     <!-- Auto-hide page indicator dots -->
@@ -374,6 +382,30 @@
     <string name="icon_pack_default_label">Prestabilit</string>
     <string name="icon_pack_add">Instalează mai multe</string>
     <string name="icon_pack_no_market">Nu există niciun magazin de aplicații disponibil</string>
+    <!-- Icon shape -->
+    <string name="icon_shape_title">Forma pictogramelor</string>
+    <string name="icon_shape_default_label">Implicit</string>
+    <string name="icon_shape_custom">Personalizat</string>
+    <string name="icon_shape_presets">Presetări</string>
+    <string name="icon_shape_custom_create">Creare formă personalizată</string>
+    <string name="icon_shape_custom_edit">Editare formă personalizată</string>
+    <string name="icon_shape_custom_title">Formă personalizată</string>
+    <string name="icon_shape_corner_top_left">Stânga sus</string>
+    <string name="icon_shape_corner_top_right">Dreapta sus</string>
+    <string name="icon_shape_corner_bottom_left">Stânga jos</string>
+    <string name="icon_shape_corner_bottom_right">Dreapta jos</string>
+    <string name="icon_shape_corner_round">Rotunjit</string>
+    <string name="icon_shape_corner_smooth">Neted</string>
+    <string name="icon_shape_corner_cut">Decupare</string>
+    <string name="icon_shape_apply">Aplică</string>
+    <string name="icon_shape_reshape_pack_title">Potrivire pictograme pachet pictograme în formă</string>
+    <string name="icon_shape_reshape_pack_summary">Plasați pictogramele pachetelor de pictograme pe un fundal potrivit în forma pictogramă selectată</string>
+    <string name="icon_shape_unavailable_pack_summary">Porniţi pachetul de pictograme \u201cFit pictograme pentru a forma\u201d în pachetul de pictograme pe care îl utilizaţi cu acest pachet de pictograme</string>
+    <string name="folder_shape_title">Forma dosarului</string>
+    <string name="folder_shape_match_icon">Potrivire cu forma pictogramei</string>
+    <string name="folder_shape_custom_title">Formă folder personalizată</string>
+    <string name="folder_shape_custom_create">Creați forma personalizată a dosarului</string>
+    <string name="folder_shape_custom_edit">Editează forma dosarului personalizat</string>
     <!-- Wallpaper carousel -->
     <string name="wallpaper_carousel_title">Carusel de imagini</string>
     <string name="wallpaper_carousel_summary">Schimbă rapid fundalul din meniul de apăsare lungă</string>
@@ -417,8 +449,32 @@
     <string name="pref_app_drawer_custom_color_dark_title">Culoare modul întunecat</string>
     <!-- Recents style -->
     <string name="recents_scroll_vibrate_title">Derulare vibrație</string>
+    <string name="recents_style_title">Stil aspect recente</string>
+    <string name="recents_style_default">Prestabilit</string>
+    <string name="recents_style_stock">Efect scală</string>
+    <string name="recents_style_staple">Stil Kami</string>
+    <string name="recents_style_ios">Stil iOS</string>
+    <string name="recents_style_oxygen">Stil OxygenOS</string>
     <!-- Lock -->
     <string name="action_lock">Blochează/deblochează aplicația</string>
     <string name="unlock_app">Deblocați aplicația în recente</string>
     <string name="lock_app">Aplicație blocată în recente</string>
+    <!-- Page transition -->
+    <string name="page_transition_title">Efect de tranziție</string>
+    <string name="page_transition_none">Nici unul</string>
+    <string name="page_transition_simple">Simplu</string>
+    <string name="page_transition_cube">Cub</string>
+    <string name="page_transition_card_stack">Set de carduri</string>
+    <string name="page_transition_tablet">Tabletă</string>
+    <string name="page_transition_revolving_door">Ușă rotativă</string>
+    <string name="page_transition_flip">Răsucire</string>
+    <string name="page_transition_flip_vertical">Rotire verticală</string>
+    <string name="page_transition_in_and_out">Intrare și ieșire</string>
+    <string name="page_transition_accordion">Acordeon</string>
+    <string name="page_transition_glass">Sticlă</string>
+    <string name="page_transition_wipe">Ştergere</string>
+    <string name="page_transition_zoom_fade">Scadere zoom</string>
+    <string name="page_transition_throw">Aruncare</string>
+    <!-- Long press option of an app drawer folder -->
+    <string name="all_apps_remove_folder">Eliminare folder</string>
 </resources>
